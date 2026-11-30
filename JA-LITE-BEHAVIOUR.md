@@ -4,7 +4,7 @@
 This file says *what the app does*; `JA-LITE-DECISIONS.md` says why and `JA-LITE-STATE.md` what is left.
 When they disagree, **this one wins** — it is the only one read from the code.
 
-Source `index.html` · `APP_VERSION` **30** · 3,073 lines, 408,404 bytes · regenerate with
+Source `index.html` · `APP_VERSION` **31** · 3,088 lines, 409,138 bytes · regenerate with
 `node behaviour-map.js ~/Desktop/job-applyr-lite/index.html`
 
 ## Buckets

@@ -704,7 +704,7 @@ const UI_STATE_KEY = 'ui:state';
 const MIGRATION_KEY = 'meta:migrations';
 // Build identifier. Logged on boot only — two builds are otherwise
 // indistinguishable once the file is open.
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 
 // Duplicate-row marking. The red is the design system's existing
 // --color-rejected-700; the yellow is new, deliberately not --color-flagged-100,
@@ -2369,6 +2369,21 @@ class App {
     const showFlags = activeBucket === 'flagged';
     const isApplied = activeBucket === 'applied';
     const appliedColspan = 6;
+    // Duplicate tooltip names what happened to every earlier copy of this job,
+    // read live from the earlier records' current buckets via priorKeys.
+    const dupeTooltip = (j) => {
+      const keys = (j.duplicateCheck && j.duplicateCheck.priorKeys) || [];
+      const states = [];
+      keys.forEach(k => {
+        const p = jobs.find(x => x.storageKey === k);
+        if (!p) return;
+        const s = p.bucket === 'applied' ? 'already applied'
+          : p.bucket === 'rejected' ? 'already rejected'
+          : 'already in ' + (BUCKET_LABELS[p.bucket] || 'your list');
+        if (!states.includes(s)) states.push(s);
+      });
+      return 'Duplicate — ' + (states.length ? states.join(', ') : 'already in your list');
+    };
     const renderRow = (j) => {
       const dateShown = (activeBucket === 'applied' && j.appliedDate) ? formatDate(j.appliedDate)
         : (activeBucket === 'rejected' && j.rejectedDate) ? formatDate(j.rejectedDate) : j.postedDate;
@@ -2377,7 +2392,7 @@ class App {
         <tr class="jd-row" style="cursor:pointer" onclick="app.openJob('${j.id}')">
           ${showFlags ? `<td style="width:1%;white-space:nowrap" onclick="event.stopPropagation()"><label class="jd-tooltip" data-tooltip="Considering" style="font-size:14px;margin-right:var(--space-2);cursor:pointer;white-space:nowrap"><input type="checkbox" aria-label="Considering" style="vertical-align:middle;margin:0 3px 0 0;accent-color:color-mix(in srgb, var(--color-text) 60%, var(--color-bg))" ${j.considering ? 'checked' : ''} ${lock} onchange="app.setConsidering('${j.id}', this.checked)"><span style="font-size:21px;vertical-align:middle;line-height:1">🤔</span></label></td>` : ''}
           <td style="text-transform:uppercase;font-size:14px;letter-spacing:0.04em" class="text-muted">${(j.duplicateCheck && j.duplicateCheck.isReapply)
-            ? `<span class="jd-tooltip" data-tooltip="Duplicate — already in your list" style="background:${DUPE_HIGHLIGHT};padding:2px 6px">${escapeHtml(j.company)} - <strong style="color:${DUPE_MARK};font-weight:700">D</strong></span>`
+            ? `<span class="jd-tooltip" data-tooltip="${escapeHtml(dupeTooltip(j))}" style="background:${DUPE_HIGHLIGHT};padding:2px 6px">${escapeHtml(j.company)} - <strong style="color:${DUPE_MARK};font-weight:700">D</strong></span>`
             : escapeHtml(j.company)}</td>
           <td style="min-width:200px">${titleLink(j.title, j.sourceUrl, 11)}</td>
           <td class="text-muted">${escapeHtml(j.location)}</td>
