@@ -565,7 +565,7 @@ function materialsContext(job) {
 
 function resumeSystem() { return [
   'You tailor the candidate\'s resume to one specific job posting.',
-  'Return the complete tailored resume as markdown. No preamble, no code fences, no commentary.',
+  'Return the complete tailored resume. No preamble, no code fences, no commentary.',
   '',
   'Rules:',
   '- Start from master_resume.md. Keep its structure, headings, employers, dates, and factual claims exactly.',
@@ -585,7 +585,8 @@ function resumeSystem() { return [
   '- Allowed tags only: h1, h2, p, ul, li, strong, em, br, a. No style attributes, no classes, no tables, no divs, no comments.',
   '- Do not wrap the output in a code fence and do not emit <html> or <body>.',
   '- Each paragraph and each bullet is one element; never split a sentence across two elements.',
-  '- master_resume.md is hard-wrapped at about 70 characters. Unwrap it, so each paragraph and bullet is continuous text.'
+  '- master_resume.md is hard-wrapped at about 70 characters. Unwrap it, so each paragraph and bullet is continuous text.',
+  '- The portfolio address, the LinkedIn address, and the email address are each a real <a> link. Web addresses use href="https://..." (add https:// if the address lacks it); the email uses href="mailto:...". The visible text stays the address itself.'
 ].join('\n'); }
 
 function coverSystem() { return [
@@ -685,7 +686,50 @@ function postingBlock(job) {
 }
 
 async function generateResume(job) {
-  return callClaude(resumeSystem() + '\n\n' + materialsContext(job), postingBlock(job), 4000);
+  const raw = await callClaude(resumeSystem() + '\n\n' + materialsContext(job), postingBlock(job), 4000);
+  return linkContacts(docToHtml(raw));
+}
+
+// The prompt asks for the portfolio, LinkedIn and email to be links, but the
+// model does not always comply. This guarantees it: any bare web address,
+// linkedin.com/in/... address or email address left as plain text becomes a
+// real link. Text already inside a link is left alone.
+function linkContacts(html) {
+  const d = document.createElement('div');
+  d.innerHTML = String(html || '');
+  const pattern = /(https?:\/\/[^\s<>"']+|(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_-]+\/?|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+  const walker = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) {
+    const n = walker.currentNode;
+    if (!n.parentElement || !n.parentElement.closest('a')) nodes.push(n);
+  }
+  nodes.forEach(node => {
+    const text = node.nodeValue;
+    pattern.lastIndex = 0;
+    if (!pattern.test(text)) return;
+    pattern.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0, m;
+    while ((m = pattern.exec(text)) !== null) {
+      let label = m[0], trailing = '';
+      while (label.length && /[),.;:!?]$/.test(label)) { trailing = label.slice(-1) + trailing; label = label.slice(0, -1); }
+      frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const a = document.createElement('a');
+      if (/^https?:\/\//i.test(label)) a.href = label;
+      else if (label.includes('@')) a.href = 'mailto:' + label;
+      else a.href = 'https://' + label;
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+      a.textContent = label;
+      frag.appendChild(a);
+      if (trailing) frag.appendChild(document.createTextNode(trailing));
+      last = m.index + m[0].length;
+    }
+    frag.appendChild(document.createTextNode(text.slice(last)));
+    node.parentNode.replaceChild(frag, node);
+  });
+  return d.innerHTML;
 }
 async function generateCoverLetter(job) {
   // A ceiling, not a purchase: you are billed only for tokens actually
@@ -707,7 +751,7 @@ const UI_STATE_KEY = 'ui:state';
 const MIGRATION_KEY = 'meta:migrations';
 // Build identifier. Logged on boot only — two builds are otherwise
 // indistinguishable once the file is open.
-const APP_VERSION = '32';
+const APP_VERSION = '33';
 
 // Duplicate-row marking. The red is the design system's existing
 // --color-rejected-700; the yellow is new, deliberately not --color-flagged-100,
