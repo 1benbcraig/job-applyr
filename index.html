@@ -751,7 +751,7 @@ const UI_STATE_KEY = 'ui:state';
 const MIGRATION_KEY = 'meta:migrations';
 // Build identifier. Logged on boot only — two builds are otherwise
 // indistinguishable once the file is open.
-const APP_VERSION = '33';
+const APP_VERSION = '34';
 
 // Duplicate-row marking. The red is the design system's existing
 // --color-rejected-700; the yellow is new, deliberately not --color-flagged-100,
@@ -2382,20 +2382,24 @@ class App {
       `;
     }).join('');
 
-    // Default sort is posted-date-desc app-wide, EXCEPT the Flag bucket defaults to
-    // fewest-flags-first (closest-to-clean options surface at the top) — the ranking
-    // the user asked for. This only applies before the user has explicitly clicked a column
-    // header; once sortField/sortDir differ from the pristine app-start default, an
-    // explicit user choice always wins, in the Flag bucket same as anywhere else.
+    // Default sort is posted-date-desc app-wide, EXCEPT Ready to Apply and Flagged
+    // default to best-fit-first: the average of the grader's two fit scores, with
+    // fewer flags breaking a tie. This only applies before the user has explicitly
+    // clicked a column header; once sortField/sortDir differ from the pristine
+    // app-start default, an explicit user choice always wins.
     const isPristineDefault = (sortField || 'posted') === 'posted' && (sortDir || 'desc') === 'desc';
-    const sd = (activeBucket === 'flagged' && isPristineDefault) ? 'flags' : (sortField || 'posted');
-    const dir = (activeBucket === 'flagged' && isPristineDefault) ? 'asc' : (sortDir || (sd === 'posted' ? 'desc' : 'asc'));
+    const fitDefault = (activeBucket === 'ready' || activeBucket === 'flagged') && isPristineDefault;
+    const sd = fitDefault ? 'fit' : (sortField || 'posted');
+    const dir = fitDefault ? 'desc' : (sortDir || (sd === 'posted' ? 'desc' : 'asc'));
+    // One fit number per job: the average of Qualification Fit and Environment Fit.
+    const fitScore = (j) => Math.round(((Number(j.qualFit) || 0) + (Number(j.envFit) || 0)) / 2);
     const filtered = jobs.filter(j => j.bucket === activeBucket).slice().sort((a, b) => {
       let cmp;
       if (sd === 'company') cmp = a.company.localeCompare(b.company);
       else if (sd === 'title') cmp = a.title.localeCompare(b.title);
       else if (sd === 'salary') cmp = parseSalary(a.salary) - parseSalary(b.salary);
       else if (sd === 'flags') cmp = (a.flagCount || 0) - (b.flagCount || 0);
+      else if (sd === 'fit') cmp = (fitScore(a) - fitScore(b)) || ((b.flagCount || 0) - (a.flagCount || 0));
       // The date column shows the applied date in Applied and the rejected date
       // in Rejected, so the comparator picks its field the same way renderRow
       // does. Sorting everything by postedDateIso put those two tabs visibly out
@@ -2414,6 +2418,7 @@ class App {
     const arrow = (f) => sd === f ? (dir === 'desc' ? '↓' : '↑') : '';
     const showActions = activeBucket === 'ready' || activeBucket === 'flagged';
     const showFlags = activeBucket === 'flagged';
+    const showFit = activeBucket === 'ready' || activeBucket === 'flagged';
     const isApplied = activeBucket === 'applied';
     const appliedColspan = 6;
     // Duplicate tooltip names what happened to every earlier copy of this job,
@@ -2444,6 +2449,7 @@ class App {
           <td style="min-width:200px">${titleLink(j.title, j.sourceUrl, 11)}</td>
           <td class="text-muted">${escapeHtml(j.location)}</td>
           <td class="text-muted">${escapeHtml(j.salary)}</td>
+          ${showFit ? `<td class="text-muted" style="text-align:center">${fitScore(j)}</td>` : ''}
           ${showFlags ? `<td class="text-muted" style="text-align:center">${j.flagCount || 0}</td>` : ''}
           <td class="text-muted">${dateShown}</td>
           <td style="text-align:right;white-space:nowrap" ${isApplied ? `data-response-cell="${j.id}" onclick="event.stopPropagation()"` : ''}>
@@ -2497,7 +2503,7 @@ class App {
         { key: false, label: '' },
         { key: true, label: 'Considering' }
       ];
-      const flaggedColspan = 8;
+      const flaggedColspan = 9;
       rows = groups.map((g, i) => {
         const groupJobs = filtered.filter(j => !!j.considering === g.key);
         const header = g.label ? `
@@ -2522,6 +2528,7 @@ class App {
             <th style="cursor:pointer;white-space:nowrap;min-width:200px" onclick="app.sortBy('title')">Title<span style="color:var(--color-accent);font-weight:600;font-size:11px;margin-left:4px">${arrow('title')}</span></th>
             <th style="white-space:nowrap">Location</th>
             <th style="cursor:pointer;white-space:nowrap" onclick="app.sortBy('salary')">Salary<span style="color:var(--color-accent);font-weight:600;font-size:11px;margin-left:4px">${arrow('salary')}</span></th>
+            ${showFit ? `<th style="cursor:pointer;white-space:nowrap;text-align:center" onclick="app.sortBy('fit')">Fit<span style="color:var(--color-accent);font-weight:600;font-size:11px;margin-left:4px">${arrow('fit')}</span></th>` : ''}
             ${showFlags ? `<th style="cursor:pointer;white-space:nowrap;text-align:center" onclick="app.sortBy('flags')">Flags<span style="color:var(--color-accent);font-weight:600;font-size:11px;margin-left:4px">${arrow('flags')}</span></th>` : ''}
             <th style="cursor:pointer;white-space:nowrap" onclick="app.sortBy('posted')">${postedLabel}<span style="color:var(--color-accent);font-weight:600;font-size:11px;margin-left:4px">${arrow('posted')}</span></th>
             <th style="white-space:nowrap">${isApplied ? 'Response' : ''}</th>
@@ -2536,7 +2543,7 @@ class App {
   sortBy(field) {
     const { sortField, sortDir } = this.state;
     let dir;
-    if (field === 'salary' || field === 'posted') dir = (sortField === field && sortDir === 'desc') ? 'asc' : 'desc';
+    if (field === 'salary' || field === 'posted' || field === 'fit') dir = (sortField === field && sortDir === 'desc') ? 'asc' : 'desc';
     else dir = (sortField === field && sortDir === 'asc') ? 'desc' : 'asc';
     this.setState({ sortField: field, sortDir: dir });
     this.persistUi();
