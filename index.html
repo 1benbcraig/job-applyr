@@ -434,6 +434,12 @@ function graderSystem() { return [
   PROFILE.candidate_profile,
   '=== END candidate_profile.md ===',
   '',
+  'Their résumé follows. Use it, with the profile, to check the posting\'s minimum qualifications against what they have actually done.',
+  '',
+  '=== BEGIN master_resume.md ===',
+  String(PROFILE.master_resume || '').trim() || '(No résumé file. Judge minimum qualifications from the profile alone.)',
+  '=== END master_resume.md ===',
+  '',
   'Available portfolio case studies:',
   caseStudyLines(),
   '',
@@ -456,6 +462,10 @@ function graderSystem() { return [
   '}',
   '',
   'Rules for grading:',
+  '- Before weighing anything else, check two gates, in this order:',
+  '  1. Skip rules. If the profile names companies or kinds of role to skip, and this posting matches one, the verdict is REJECT. A skip rule with an end date applies only until that date; today\'s date comes with the posting. A rule the profile calls a warning rather than a skip means FLAG, not REJECT. Name the rule in flagReason.',
+  '  2. Minimum qualifications. Find the requirements the posting marks as required, minimum, basic or must-have. Preferred or nice-to-have qualifications are never a reason to reject. Check each minimum against what the profile and résumé show the candidate has actually done. A degree requirement that allows equivalent practical experience is met. If the candidate clearly does not meet a minimum, the verdict is REJECT: name the missed minimum in flagReason and as a red qualItem. If it is unclear whether they meet it, FLAG and name it in flagReason instead.',
+  '- A job rejected by either gate has no fit to rank: set qualFit and envFit to 0.',
   '- A hard requirement violation (pay below the floor, an off-limits level) means REJECT, however strong the rest reads.',
   '- Undisclosed salary is not a reject on its own. Flag it.',
   '- Weigh what the posting IMPLIES about the environment. The coded phrases in the profile are starter tells, not a keyword checklist.',
@@ -503,7 +513,7 @@ async function gradePosting(postingText, sourceUrl) {
       // The criteria block is identical on every call, so it is cached: the first
       // posting in a run pays full price, the rest pay 10% on that block.
       system: [{ type: 'text', text: graderSystem(), cache_control: { type: 'ephemeral' } }],
-      messages: [{ role: 'user', content: 'Grade this job posting.\n\n' + (sourceUrl ? 'Source URL: ' + sourceUrl + '\n\n' : '') + postingText }]
+      messages: [{ role: 'user', content: 'Grade this job posting. Today\'s date: ' + todayLocal() + '.\n\n' + (sourceUrl ? 'Source URL: ' + sourceUrl + '\n\n' : '') + postingText }]
     })
   });
   if (!res.ok) {
@@ -751,7 +761,7 @@ const UI_STATE_KEY = 'ui:state';
 const MIGRATION_KEY = 'meta:migrations';
 // Build identifier. Logged on boot only — two builds are otherwise
 // indistinguishable once the file is open.
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 
 // Duplicate-row marking. The red is the design system's existing
 // --color-rejected-700; the yellow is new, deliberately not --color-flagged-100,
@@ -2268,6 +2278,18 @@ class App {
         // had already run the duplicate check against the tentative key. It now
         // happens inside normalizeJob(), before that check. See D-13.
         const job = normalizeJob(raw, jobs);
+        // A job the user already rejected themselves goes straight back to
+        // Rejected, whatever the grader said. Its D mark still shows. Jobs only
+        // rejected by the employer keep the grader's bucket and the D warning.
+        const rejectedBefore = (job.duplicateCheck.priorKeys || []).some(k => {
+          const p = jobs.find(x => x.storageKey === k);
+          return p && p.bucket === 'rejected';
+        });
+        if (rejectedBefore && job.bucket !== 'rejected') {
+          job.bucket = 'rejected';
+          job.rejectedDate = todayLocal();
+          job.flagReason = 'You rejected this job before.' + (job.flagReason ? ' ' + job.flagReason : '');
+        }
 
         if (await store.saveJob(job)) {
           jobs.push(job);
