@@ -146,7 +146,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 .jd-bucket-card { transition: background .12s, border-color .12s; }
 .jd-bucket-card:not(.jd-bucket-active):hover { background: color-mix(in srgb, white 55%, var(--color-surface)) !important; border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-neutral-800)) !important; }
 /* Selected bucket: purple border (job-link color) plus a soft glow from behind */
-.jd-bucket-card.jd-bucket-active { position: relative; z-index: 1; box-shadow: 0 0 16px 3px color-mix(in srgb, var(--color-accent-600) 45%, transparent); }
+.jd-bucket-card.jd-bucket-active { position: relative; z-index: 1; box-shadow: 0 0 8px 1px color-mix(in srgb, var(--color-accent-600) 15%, transparent); }
 .jd-bucket-card.jd-bucket-active:hover { background: color-mix(in srgb, white 30%, color-mix(in srgb, var(--color-accent) 10%, var(--color-surface))) !important; }
 
 /* Nav + detail tabs: NOT .btn — underline-style, no button padding */
@@ -763,7 +763,7 @@ const UI_STATE_KEY = 'ui:state';
 const MIGRATION_KEY = 'meta:migrations';
 // Build identifier. Logged on boot only — two builds are otherwise
 // indistinguishable once the file is open.
-const APP_VERSION = '37';
+const APP_VERSION = '38';
 
 // Duplicate-row marking. The red is the design system's existing
 // --color-rejected-700; the yellow is new, deliberately not --color-flagged-100,
